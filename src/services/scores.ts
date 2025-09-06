@@ -14,6 +14,11 @@ export interface Score {
 
 const SCORES_COLLECTION = 'scores';
 
+// A helper function to identify Firestore permission errors
+function isFirestorePermissionError(error: any): boolean {
+    return error.code === 'permission-denied' || (error.message && error.message.includes('PERMISSION_DENIED'));
+}
+
 export async function addScore(score: Omit<Score, 'id' | 'createdAt'>): Promise<Score> {
     try {
         const docRef = await addDoc(collection(db, SCORES_COLLECTION), {
@@ -24,8 +29,11 @@ export async function addScore(score: Omit<Score, 'id' | 'createdAt'>): Promise<
             id: docRef.id,
             ...score,
         };
-    } catch (error) {
+    } catch (error: any) {
         console.error('Error adding score to Firestore: ', error);
+        if (isFirestorePermissionError(error)) {
+            throw new Error('Firestore API is not enabled. Please enable it in the Google Cloud console.');
+        }
         throw new Error('Could not save score.');
     }
 }
@@ -47,8 +55,11 @@ export async function getScores(): Promise<Score[]> {
                 createdAt: data.createdAt?.toDate(),
             };
         });
-    } catch (error) {
+    } catch (error: any) {
         console.error('Error fetching scores from Firestore: ', error);
+        if (isFirestorePermissionError(error)) {
+            throw new Error('Firestore API is not enabled. Please enable it in the Google Cloud console and restart the application.');
+        }
         throw new Error('Could not fetch scores.');
     }
 }
