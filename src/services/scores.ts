@@ -1,7 +1,8 @@
 'use server';
 
 import { db } from '@/lib/firebase';
-import { collection, addDoc, getDocs, query, orderBy, limit, serverTimestamp } from 'firebase/firestore';
+import { collection, addDoc, getDocs, query, orderBy, limit } from 'firebase/firestore';
+import { FieldValue } from 'firebase-admin/firestore';
 
 export interface Score {
     id?: string;
@@ -23,7 +24,7 @@ export async function addScore(score: Omit<Score, 'id' | 'createdAt'>): Promise<
     try {
         const docRef = await addDoc(collection(db, SCORES_COLLECTION), {
             ...score,
-            createdAt: serverTimestamp(),
+            createdAt: FieldValue.serverTimestamp(),
         });
         return {
             id: docRef.id,
