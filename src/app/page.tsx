@@ -44,6 +44,7 @@ export default function Home() {
   const [questionData, setQuestionData] = useState<GenerateMandarinQuestionOutput | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
+  const [history, setHistory] = useState<string[]>([]);
   const { toast } = useToast();
 
   const form = useForm<z.infer<typeof formSchema>>({
@@ -59,8 +60,9 @@ export default function Home() {
     setQuestionData(null);
     setShowDetails(false);
     try {
-      const result = await generateMandarinQuestion(values);
+      const result = await generateMandarinQuestion({...values, history});
       setQuestionData(result);
+      setHistory(prev => [...prev, result.question]);
     } catch (error) {
       console.error(error);
       toast({

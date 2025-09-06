@@ -15,6 +15,7 @@ import {z} from 'genkit';
 const GenerateMandarinQuestionInputSchema = z.object({
   topic: z.string().describe('The topic of the Mandarin question.'),
   difficulty: z.enum(['beginner', 'intermediate', 'advanced']).describe('The difficulty level of the Mandarin question.'),
+  history: z.array(z.string()).describe('A list of previously generated questions to avoid repetition.'),
 });
 export type GenerateMandarinQuestionInput = z.infer<typeof GenerateMandarinQuestionInputSchema>;
 
@@ -34,10 +35,14 @@ const generateMandarinQuestionPrompt = ai.definePrompt({
   name: 'generateMandarinQuestionPrompt',
   input: {schema: GenerateMandarinQuestionInputSchema},
   output: {schema: GenerateMandarinQuestionOutputSchema},
-  prompt: `You are a Mandarin teacher. Generate a Mandarin question based on the given topic and difficulty level.
+  prompt: `You are a Mandarin teacher. Generate a unique Mandarin question based on the given topic and difficulty level. It should be different from the questions in the history.
 
 Topic: {{{topic}}}
 Difficulty: {{{difficulty}}}
+History of previous questions:
+{{#each history}}
+- {{{this}}}
+{{/each}}
 
 Question: (in Mandarin)
 Pinyin: (the Pinyin transcription of the question)
