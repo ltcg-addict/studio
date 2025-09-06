@@ -1,6 +1,6 @@
 'use server';
 
-import { db } from '@/lib/firebase';
+import { adminDb } from '@/lib/firebase';
 import { collection, addDoc, getDocs, query, orderBy, limit } from 'firebase/firestore';
 import { FieldValue } from 'firebase-admin/firestore';
 
@@ -17,15 +17,17 @@ const SCORES_COLLECTION = 'scores';
 
 // A helper function to identify Firestore permission errors
 function isFirestorePermissionError(error: any): boolean {
-    return error.code === 'permission-denied' || (error.message && (error.message.includes('PERMISSION_DENIED') || error.message.includes('Cloud Firestore API has not been used')));
+    // The admin SDK uses '7' as the code for permission denied.
+    return error.code === 7 || (error.message && (error.message.includes('PERMISSION_DENIED') || error.message.includes('Cloud Firestore API has not been used')));
 }
 
 export async function addScore(score: Omit<Score, 'id' | 'createdAt'>): Promise<Score> {
     try {
-        const docRef = await addDoc(collection(db, SCORES_COLLECTION), {
+        const docRef = await adminDb.collection(SCORES_COLLECTION).add({
             ...score,
             createdAt: FieldValue.serverTimestamp(),
         });
+
         return {
             id: docRef.id,
             ...score,
@@ -43,9 +45,9 @@ export async function addScore(score: Omit<Score, 'id' | 'createdAt'>): Promise<
 
 export async function getScores(): Promise<Score[]> {
     try {
-        const scoresCollection = collection(db, SCORES_COLLECTION);
-        const q = query(scoresCollection, orderBy('score', 'desc'), limit(10));
-        const querySnapshot = await getDocs(q);
+        const scoresCollection = adminDb.collection(SCORES_COLLECTION);
+        const q = scoresCollection.orderBy('score', 'desc').limit(10);
+        const querySnapshot = await q.get();
         
         return querySnapshot.docs.map(doc => {
             const data = doc.data();

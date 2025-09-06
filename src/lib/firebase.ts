@@ -1,3 +1,4 @@
+
 import {initializeApp, getApp, getApps, FirebaseOptions} from 'firebase/app';
 import {getFirestore, Firestore} from 'firebase/firestore';
 import admin from 'firebase-admin';
@@ -13,32 +14,28 @@ const firebaseConfig: FirebaseOptions = {
   messagingSenderId: '330083356686',
 };
 
-function getAdminApp() {
-  if (admin.apps.length > 0) {
-    return admin.apps[0]!;
-  }
-  
-  // This environment variable is automatically set by App Hosting.
-  const credential = admin.credential.applicationDefault();
-  
-  return admin.initializeApp({
-    credential,
-    projectId: firebaseConfig.projectId,
-  });
-}
+// Client-side Firestore instance
+let db: Firestore;
 
+// Server-side admin Firestore instance
+let adminDb: AdminFirestore;
 
-let db: Firestore | AdminFirestore;
-
-// Check if we are on the server or the client
 if (typeof window === 'undefined') {
-  // Server-side rendering
-  getAdminApp();
-  db = getAdminFirestore();
+  // Server-side
+  if (admin.apps.length === 0) {
+    // This environment variable is automatically set by App Hosting.
+    const credential = admin.credential.applicationDefault();
+    admin.initializeApp({
+      credential,
+      projectId: firebaseConfig.projectId,
+    });
+  }
+  adminDb = getAdminFirestore();
 } else {
-  // Client-side rendering
-  const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
+  // Client-side
+  const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
   db = getFirestore(app);
 }
 
-export {db};
+// Exporting both for clarity, although they will be undefined depending on the environment.
+export { db, adminDb };
