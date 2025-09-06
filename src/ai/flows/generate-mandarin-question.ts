@@ -15,6 +15,7 @@ import {z} from 'genkit';
 const AnswerHistorySchema = z.object({
   question: z.string(),
   correct: z.boolean(),
+  timeToAnswer: z.number().describe('Time in seconds the user took to answer the question.'),
 });
 
 const GenerateMandarinQuestionInputSchema = z.object({
@@ -35,7 +36,7 @@ const GenerateMandarinQuestionOutputSchema = z.object({
   correctAnswer: z
     .string()
     .describe('The correct English answer from the possible answers.'),
-  difficulty: z.enum(['beginner', 'intermediate', 'advanced']).describe('The difficulty level of the generated question.'),
+  difficulty: z.number().min(0).max(1000).describe('The difficulty level (0-1000) of the generated question.'),
 });
 export type GenerateMandarinQuestionOutput = z.infer<typeof GenerateMandarinQuestionOutputSchema>;
 
@@ -48,8 +49,10 @@ const generateMandarinQuestionPrompt = ai.definePrompt({
   input: {schema: GenerateMandarinQuestionInputSchema},
   output: {schema: GenerateMandarinQuestionOutputSchema},
   prompt: `You are a Mandarin teacher. Generate a unique Mandarin question based on the given topic. The question should be different from the questions in the history.
-Your difficulty should adapt to the user's performance. Start with a 'beginner' question. If the user answers correctly, slightly increase the difficulty. If they answer incorrectly, slightly decrease it.
-Analyze the user's answer history to determine the appropriate difficulty level for the next question.
+Your difficulty should adapt to the user's performance, rated on a scale from 0 to 1000. Start with a difficulty around 100.
+Analyze the user's answer history to determine the appropriate difficulty for the next question.
+If the user answers correctly, increase the difficulty. The faster they answer, the larger the increase.
+If they answer incorrectly, decrease the difficulty. The longer they take, the larger the decrease.
 
 Topic: {{{topic}}}
 History of previous questions:
@@ -59,10 +62,10 @@ History of previous questions:
 
 Answer History (last 5 questions):
 {{#each answerHistory}}
-- Question: "{{this.question}}" - Correct: {{this.correct}}
+- Question: "{{this.question}}" - Correct: {{this.correct}} - Time: {{this.timeToAnswer}}s
 {{/each}}
 
-Based on the history, determine the difficulty for the next question (beginner, intermediate, advanced) and generate the question, its pinyin, the English translation, four possible answers, the correct answer, and the chosen difficulty.`,
+Based on the history, determine the difficulty for the next question (0-1000) and generate the question, its pinyin, the English translation, four possible answers, the correct answer, and the chosen difficulty.`,
 });
 
 const generateMandarinQuestionFlow = ai.defineFlow(

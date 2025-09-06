@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
@@ -49,6 +49,7 @@ const formSchema = z.object({
 type AnswerHistory = {
   question: string;
   correct: boolean;
+  timeToAnswer: number;
 };
 
 export default function Home() {
@@ -66,6 +67,7 @@ export default function Home() {
   const [questionHistory, setQuestionHistory] = useState<string[]>([]);
   const [answerHistory, setAnswerHistory] = useState<AnswerHistory[]>([]);
   const { toast } = useToast();
+  const questionStartTime = useRef<number | null>(null);
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -99,6 +101,7 @@ export default function Home() {
     setShowDetails(false);
 
     try {
+      questionStartTime.current = Date.now();
       const result = await generateMandarinQuestion({ topic, history: questionHistory, answerHistory: currentAnswerHistory });
       setQuestionData(result);
       setQuestionHistory(prev => [...prev, result.question]);
@@ -118,13 +121,14 @@ export default function Home() {
 
   const handleAnswerClick = (answer: string) => {
     if (selectedAnswer) return;
+    const timeToAnswer = (Date.now() - (questionStartTime.current ?? Date.now())) / 1000;
     setSelectedAnswer(answer);
     setShowDetails(true);
     const isCorrect = answer === questionData?.correctAnswer;
     if (isCorrect) {
       setSessionState(prev => ({ ...prev, score: prev.score + 1 }));
     }
-    const newAnswerHistory: AnswerHistory[] = [...answerHistory, { question: questionData!.question, correct: isCorrect }];
+    const newAnswerHistory: AnswerHistory[] = [...answerHistory, { question: questionData!.question, correct: isCorrect, timeToAnswer }];
     setAnswerHistory(newAnswerHistory);
   };
   
@@ -150,6 +154,12 @@ export default function Home() {
     return "outline";
   }
 
+  const getDifficultyBadgeVariant = (difficulty: number) => {
+    if (difficulty < 333) return 'default';
+    if (difficulty < 666) return 'secondary';
+    return 'destructive';
+  }
+
   if (sessionState.active) {
     return (
       <main className="flex min-h-screen w-full flex-col items-center bg-background p-4 sm:p-6 md:p-8">
@@ -167,10 +177,7 @@ export default function Home() {
             <CardHeader>
               <CardTitle className="flex justify-between items-center">
                 <span>Question {sessionState.currentQuestion} of {sessionState.totalQuestions}</span>
-                <Badge variant={
-                  questionData?.difficulty === 'beginner' ? 'default' :
-                  questionData?.difficulty === 'intermediate' ? 'secondary' : 'destructive'
-                }>{questionData?.difficulty}</Badge>
+                {questionData && <Badge variant={getDifficultyBadgeVariant(questionData.difficulty)}>{questionData.difficulty}</Badge>}
               </CardTitle>
               <Progress value={(sessionState.currentQuestion / sessionState.totalQuestions) * 100} className="w-full" />
             </CardHeader>
