@@ -16,7 +16,7 @@ const SCORES_COLLECTION = 'scores';
 
 // A helper function to identify Firestore permission errors
 function isFirestorePermissionError(error: any): boolean {
-    return error.code === 'permission-denied' || (error.message && error.message.includes('PERMISSION_DENIED'));
+    return error.code === 'permission-denied' || (error.message && (error.message.includes('PERMISSION_DENIED') || error.message.includes('Cloud Firestore API has not been used')));
 }
 
 export async function addScore(score: Omit<Score, 'id' | 'createdAt'>): Promise<Score> {
@@ -32,9 +32,11 @@ export async function addScore(score: Omit<Score, 'id' | 'createdAt'>): Promise<
     } catch (error: any) {
         console.error('Error adding score to Firestore: ', error);
         if (isFirestorePermissionError(error)) {
-            throw new Error('Firestore API is not enabled. Please enable it in the Google Cloud console.');
+            // This is a user-facing error that we can't solve with code.
+            // The user must enable the Firestore API in the Google Cloud console.
+            throw new Error('Firestore is not enabled for this project. Please enable the Cloud Firestore API in the Google Cloud console and try again.');
         }
-        throw new Error('Could not save score.');
+        throw new Error('Could not save score due to a database error.');
     }
 }
 
@@ -57,9 +59,11 @@ export async function getScores(): Promise<Score[]> {
         });
     } catch (error: any) {
         console.error('Error fetching scores from Firestore: ', error);
-        if (isFirestorePermissionError(error)) {
-            throw new Error('Firestore API is not enabled. Please enable it in the Google Cloud console and restart the application.');
+         if (isFirestorePermissionError(error)) {
+            // This is a user-facing error that we can't solve with code.
+            // The user must enable the Firestore API in the Google Cloud console.
+             throw new Error('Firestore is not enabled for this project. Please enable the Cloud Firestore API in the Google Cloud console and refresh.');
         }
-        throw new Error('Could not fetch scores.');
+        throw new Error('Could not fetch scores due to a database error.');
     }
 }
