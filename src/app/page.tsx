@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
@@ -29,7 +29,9 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
-import { Languages, Loader2, Sparkles } from "lucide-react";
+import { Languages, Loader2, Sparkles, CheckCircle, XCircle } from "lucide-react";
+import { cn } from "@/lib/utils";
+
 
 const formSchema = z.object({
   topic: z.string().min(2, {
@@ -43,6 +45,7 @@ const formSchema = z.object({
 export default function Home() {
   const [questionData, setQuestionData] = useState<GenerateMandarinQuestionOutput | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [selectedAnswer, setSelectedAnswer] = useState<string | null>(null);
   const [showDetails, setShowDetails] = useState(false);
   const [history, setHistory] = useState<string[]>([]);
   const { toast } = useToast();
@@ -55,9 +58,15 @@ export default function Home() {
     },
   });
 
+  const shuffledAnswers = useMemo(() => {
+    if (!questionData) return [];
+    return [...questionData.possibleAnswers].sort(() => Math.random() - 0.5);
+  }, [questionData]);
+
   async function onSubmit(values: z.infer<typeof formSchema>) {
     setIsLoading(true);
     setQuestionData(null);
+    setSelectedAnswer(null);
     setShowDetails(false);
     try {
       const result = await generateMandarinQuestion({...values, history});
@@ -73,6 +82,19 @@ export default function Home() {
     } finally {
       setIsLoading(false);
     }
+  }
+
+  const handleAnswerClick = (answer: string) => {
+    if (selectedAnswer) return;
+    setSelectedAnswer(answer);
+    setShowDetails(true);
+  };
+
+  const getButtonVariant = (answer: string) => {
+    if (!selectedAnswer) return "outline";
+    if (answer === questionData?.correctAnswer) return "correct";
+    if (answer === selectedAnswer) return "destructive";
+    return "outline";
   }
 
   return (
@@ -169,9 +191,11 @@ export default function Home() {
             </CardHeader>
             <CardContent className="space-y-4">
               <Skeleton className="h-10 w-full" />
-              <Separator />
-              <div className="flex justify-center">
-                 <Skeleton className="h-10 w-32" />
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <Skeleton className="h-12 w-full" />
+                <Skeleton className="h-12 w-full" />
+                <Skeleton className="h-12 w-full" />
+                <Skeleton className="h-12 w-full" />
               </div>
             </CardContent>
           </Card>
@@ -187,6 +211,28 @@ export default function Home() {
                 {questionData.question}
               </p>
               
+              <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                {shuffledAnswers.map((answer, index) => {
+                  const isCorrect = answer === questionData.correctAnswer;
+                  const isSelected = answer === selectedAnswer;
+                  return (
+                    <Button
+                      key={index}
+                      variant={getButtonVariant(answer)}
+                      onClick={() => handleAnswerClick(answer)}
+                      disabled={!!selectedAnswer}
+                      className="h-auto min-h-12 whitespace-normal justify-start text-left"
+                    >
+                      {selectedAnswer && (
+                        isCorrect ? <CheckCircle className="mr-2 text-green-500" /> :
+                        isSelected ? <XCircle className="mr-2 text-red-500" /> : <div className="w-6 mr-2"></div>
+                      )}
+                      {answer}
+                    </Button>
+                  );
+                })}
+              </div>
+              
               <Separator className="my-6" />
 
               {showDetails && (
@@ -194,24 +240,20 @@ export default function Home() {
                   <div>
                     <h3 className="font-semibold text-primary">Pinyin</h3>
                     <p className="text-muted-foreground">{questionData.pinyin}</p>
+
                   </div>
                   <div>
                     <h3 className="font-semibold text-primary">Translation</h3>
                     <p className="text-muted-foreground">{questionData.translation}</p>
                   </div>
-                  <div>
-                    <h3 className="font-semibold text-primary">Suggested Answer</h3>
-                    <p className="text-muted-foreground">{questionData.answer}</p>
-                  </div>
+                  {selectedAnswer !== questionData.correctAnswer && (
+                    <div>
+                      <h3 className="font-semibold text-primary">Correct Answer</h3>
+                      <p className="text-muted-foreground">{questionData.correctAnswer}</p>
+                    </div>
+                  )}
                 </div>
               )}
-
-              <div className="mt-6 flex justify-center">
-                <Button variant="outline" onClick={() => setShowDetails(!showDetails)}>
-                  {showDetails ? "Hide Details" : "Reveal Details"}
-                </Button>
-              </div>
-
             </CardContent>
           </Card>
         )}

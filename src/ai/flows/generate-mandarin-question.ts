@@ -23,7 +23,13 @@ const GenerateMandarinQuestionOutputSchema = z.object({
   question: z.string().describe('The generated Mandarin question.'),
   pinyin: z.string().describe('The Pinyin transcription of the question.'),
   translation: z.string().describe('The English translation of the question.'),
-  answer: z.string().describe('A suggested answer to the question.'),
+  possibleAnswers: z
+    .array(z.string())
+    .length(4)
+    .describe('An array of 4 possible answers in English.'),
+  correctAnswer: z
+    .string()
+    .describe('The correct English answer from the possible answers.'),
 });
 export type GenerateMandarinQuestionOutput = z.infer<typeof GenerateMandarinQuestionOutputSchema>;
 
@@ -36,6 +42,7 @@ const generateMandarinQuestionPrompt = ai.definePrompt({
   input: {schema: GenerateMandarinQuestionInputSchema},
   output: {schema: GenerateMandarinQuestionOutputSchema},
   prompt: `You are a Mandarin teacher. Generate a unique Mandarin question based on the given topic and difficulty level. It should be different from the questions in the history.
+Provide four possible answers in English, one of which is correct. Make sure the incorrect answers are plausible but clearly wrong.
 
 Topic: {{{topic}}}
 Difficulty: {{{difficulty}}}
@@ -44,10 +51,7 @@ History of previous questions:
 - {{{this}}}
 {{/each}}
 
-Question: (in Mandarin)
-Pinyin: (the Pinyin transcription of the question)
-Translation: (the English translation of the question)
-Answer: (A suggested answer to the question)`,
+Generate the question, its pinyin, the English translation, four possible answers, and the correct answer.`,
 });
 
 const generateMandarinQuestionFlow = ai.defineFlow(
