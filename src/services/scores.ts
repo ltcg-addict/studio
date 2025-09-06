@@ -1,7 +1,6 @@
 'use server';
 
 import { adminDb } from '@/lib/firebase';
-import { collection, addDoc, getDocs, query, orderBy, limit } from 'firebase/firestore';
 import { FieldValue } from 'firebase-admin/firestore';
 
 export interface Score {
