@@ -2,7 +2,7 @@
 'use server';
 
 /**
- * @fileOverview Generates Mandarin questions based on a topic and difficulty level.
+ * @fileOverview Generates Mandarin questions based on a topic and user performance.
  *
  * - generateMandarinQuestion - A function that generates a Mandarin question.
  * - GenerateMandarinQuestionInput - The input type for the generateMandarinQuestion function.
@@ -12,10 +12,15 @@
 import {ai} from '@/ai/genkit';
 import {z} from 'genkit';
 
+const AnswerHistorySchema = z.object({
+  question: z.string(),
+  correct: z.boolean(),
+});
+
 const GenerateMandarinQuestionInputSchema = z.object({
   topic: z.string().describe('The topic of the Mandarin question.'),
-  difficulty: z.enum(['beginner', 'intermediate', 'advanced']).describe('The difficulty level of the Mandarin question.'),
   history: z.array(z.string()).describe('A list of previously generated questions to avoid repetition.'),
+  answerHistory: z.array(AnswerHistorySchema).describe('A history of the user\'s answers to adjust difficulty.'),
 });
 export type GenerateMandarinQuestionInput = z.infer<typeof GenerateMandarinQuestionInputSchema>;
 
@@ -30,6 +35,7 @@ const GenerateMandarinQuestionOutputSchema = z.object({
   correctAnswer: z
     .string()
     .describe('The correct English answer from the possible answers.'),
+  difficulty: z.enum(['beginner', 'intermediate', 'advanced']).describe('The difficulty level of the generated question.'),
 });
 export type GenerateMandarinQuestionOutput = z.infer<typeof GenerateMandarinQuestionOutputSchema>;
 
@@ -41,17 +47,22 @@ const generateMandarinQuestionPrompt = ai.definePrompt({
   name: 'generateMandarinQuestionPrompt',
   input: {schema: GenerateMandarinQuestionInputSchema},
   output: {schema: GenerateMandarinQuestionOutputSchema},
-  prompt: `You are a Mandarin teacher. Generate a unique Mandarin question based on the given topic and difficulty level. It should be different from the questions in the history.
-Provide four possible answers in English, one of which is correct. Make sure the incorrect answers are plausible but clearly wrong.
+  prompt: `You are a Mandarin teacher. Generate a unique Mandarin question based on the given topic. The question should be different from the questions in the history.
+Your difficulty should adapt to the user's performance. Start with a 'beginner' question. If the user answers correctly, slightly increase the difficulty. If they answer incorrectly, slightly decrease it.
+Analyze the user's answer history to determine the appropriate difficulty level for the next question.
 
 Topic: {{{topic}}}
-Difficulty: {{{difficulty}}}
 History of previous questions:
 {{#each history}}
 - {{{this}}}
 {{/each}}
 
-Generate the question, its pinyin, the English translation, four possible answers, and the correct answer.`,
+Answer History (last 5 questions):
+{{#each answerHistory}}
+- Question: "{{this.question}}" - Correct: {{this.correct}}
+{{/each}}
+
+Based on the history, determine the difficulty for the next question (beginner, intermediate, advanced) and generate the question, its pinyin, the English translation, four possible answers, the correct answer, and the chosen difficulty.`,
 });
 
 const generateMandarinQuestionFlow = ai.defineFlow(

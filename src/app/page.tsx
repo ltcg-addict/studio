@@ -15,6 +15,7 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  CardFooter,
 } from "@/components/ui/card";
 import {
   Form,
@@ -25,13 +26,12 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Progress } from "@/components/ui/progress";
 import { useToast } from "@/hooks/use-toast";
-import { Languages, Loader2, Sparkles, CheckCircle, XCircle } from "lucide-react";
-import { cn } from "@/lib/utils";
-
+import { Languages, Loader2, Sparkles, CheckCircle, XCircle, Trophy, RotateCcw } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 
 const formSchema = z.object({
   topic: z.string().min(2, {
@@ -39,22 +39,39 @@ const formSchema = z.object({
   }).max(50, {
     message: "Topic must be less than 50 characters.",
   }),
-  difficulty: z.enum(["beginner", "intermediate", "advanced"]),
+  numberOfQuestions: z.coerce.number().min(1, {
+    message: "You must practice at least 1 question.",
+  }).max(20, {
+    message: "You can practice a maximum of 20 questions at a time.",
+  }),
 });
 
+type AnswerHistory = {
+  question: string;
+  correct: boolean;
+};
+
 export default function Home() {
+  const [sessionState, setSessionState] = useState<{
+    active: boolean;
+    totalQuestions: number;
+    currentQuestion: number;
+    score: number;
+  }>({ active: false, totalQuestions: 0, currentQuestion: 1, score: 0 });
+
   const [questionData, setQuestionData] = useState<GenerateMandarinQuestionOutput | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [selectedAnswer, setSelectedAnswer] = useState<string | null>(null);
   const [showDetails, setShowDetails] = useState(false);
-  const [history, setHistory] = useState<string[]>([]);
+  const [questionHistory, setQuestionHistory] = useState<string[]>([]);
+  const [answerHistory, setAnswerHistory] = useState<AnswerHistory[]>([]);
   const { toast } = useToast();
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
     defaultValues: {
       topic: "greetings",
-      difficulty: "beginner",
+      numberOfQuestions: 5,
     },
   });
 
@@ -63,15 +80,28 @@ export default function Home() {
     return [...questionData.possibleAnswers].sort(() => Math.random() - 0.5);
   }, [questionData]);
 
-  async function onSubmit(values: z.infer<typeof formSchema>) {
+  async function startSession(values: z.infer<typeof formSchema>) {
+    setSessionState({
+      active: true,
+      totalQuestions: values.numberOfQuestions,
+      currentQuestion: 1,
+      score: 0,
+    });
+    setQuestionHistory([]);
+    setAnswerHistory([]);
+    await generateQuestion(values.topic, []);
+  }
+
+  async function generateQuestion(topic: string, currentAnswerHistory: AnswerHistory[]) {
     setIsLoading(true);
     setQuestionData(null);
     setSelectedAnswer(null);
     setShowDetails(false);
+
     try {
-      const result = await generateMandarinQuestion({...values, history});
+      const result = await generateMandarinQuestion({ topic, history: questionHistory, answerHistory: currentAnswerHistory });
       setQuestionData(result);
-      setHistory(prev => [...prev, result.question]);
+      setQuestionHistory(prev => [...prev, result.question]);
     } catch (error) {
       console.error(error);
       toast({
@@ -79,6 +109,8 @@ export default function Home() {
         title: "Error",
         description: "Failed to generate a question. Please try again.",
       });
+      // End session on error
+      setSessionState({ active: false, totalQuestions: 0, currentQuestion: 1, score: 0 });
     } finally {
       setIsLoading(false);
     }
@@ -88,7 +120,28 @@ export default function Home() {
     if (selectedAnswer) return;
     setSelectedAnswer(answer);
     setShowDetails(true);
+    const isCorrect = answer === questionData?.correctAnswer;
+    if (isCorrect) {
+      setSessionState(prev => ({ ...prev, score: prev.score + 1 }));
+    }
+    const newAnswerHistory: AnswerHistory[] = [...answerHistory, { question: questionData!.question, correct: isCorrect }];
+    setAnswerHistory(newAnswerHistory);
   };
+  
+  const handleNextQuestion = () => {
+    if(sessionState.currentQuestion < sessionState.totalQuestions) {
+      setSessionState(prev => ({...prev, currentQuestion: prev.currentQuestion + 1}));
+      generateQuestion(form.getValues("topic"), answerHistory);
+    } else {
+      // End of session
+      setSessionState(prev => ({...prev, active: false}));
+    }
+  }
+
+  const resetSession = () => {
+    setSessionState({ active: false, totalQuestions: 0, currentQuestion: 1, score: 0 });
+    setQuestionData(null);
+  }
 
   const getButtonVariant = (answer: string) => {
     if (!selectedAnswer) return "outline";
@@ -96,6 +149,126 @@ export default function Home() {
     if (answer === selectedAnswer) return "destructive";
     return "outline";
   }
+
+  if (sessionState.active) {
+    return (
+      <main className="flex min-h-screen w-full flex-col items-center bg-background p-4 sm:p-6 md:p-8">
+        <div className="w-full max-w-2xl space-y-8">
+          <header className="flex flex-col items-center text-center">
+             <h1 className="font-headline text-3xl font-bold tracking-tight text-primary">
+              Practice Session
+            </h1>
+            <p className="mt-2 text-lg text-muted-foreground">
+              Topic: <span className="font-semibold text-primary">{form.getValues("topic")}</span>
+            </p>
+          </header>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex justify-between items-center">
+                <span>Question {sessionState.currentQuestion} of {sessionState.totalQuestions}</span>
+                <Badge variant={
+                  questionData?.difficulty === 'beginner' ? 'default' :
+                  questionData?.difficulty === 'intermediate' ? 'secondary' : 'destructive'
+                }>{questionData?.difficulty}</Badge>
+              </CardTitle>
+              <Progress value={(sessionState.currentQuestion / sessionState.totalQuestions) * 100} className="w-full" />
+            </CardHeader>
+
+            {isLoading && (
+              <CardContent className="space-y-4">
+                <Skeleton className="h-8 w-4/5 mx-auto" />
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <Skeleton className="h-12 w-full" />
+                  <Skeleton className="h-12 w-full" />
+                  <Skeleton className="h-12 w-full" />
+                  <Skeleton className="h-12 w-full" />
+                </div>
+              </CardContent>
+            )}
+
+            {questionData && !isLoading && (
+              <CardContent>
+                <p className="mb-6 text-center font-headline text-3xl font-bold">
+                  {questionData.question}
+                </p>
+                
+                <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  {shuffledAnswers.map((answer, index) => (
+                    <Button
+                      key={index}
+                      variant={getButtonVariant(answer)}
+                      onClick={() => handleAnswerClick(answer)}
+                      disabled={!!selectedAnswer}
+                      className="h-auto min-h-12 whitespace-normal justify-start text-left"
+                    >
+                      {selectedAnswer && (
+                        answer === questionData.correctAnswer ? <CheckCircle className="mr-2 text-green-500" /> :
+                        answer === selectedAnswer ? <XCircle className="mr-2 text-red-500" /> : <div className="w-6 mr-2"></div>
+                      )}
+                      {answer}
+                    </Button>
+                  ))}
+                </div>
+                
+                {showDetails && (
+                  <div className="animate-in fade-in-50 duration-500">
+                    <Separator className="my-6" />
+                    <div className="space-y-4">
+                      <div>
+                        <h3 className="font-semibold text-primary">Pinyin</h3>
+                        <p className="text-muted-foreground">{questionData.pinyin}</p>
+                      </div>
+                      <div>
+                        <h3 className="font-semibold text-primary">Translation</h3>
+                        <p className="text-muted-foreground">{questionData.translation}</p>
+                      </div>
+                      {selectedAnswer !== questionData.correctAnswer && (
+                        <div>
+                          <h3 className="font-semibold text-primary">Correct Answer</h3>
+                          <p className="text-muted-foreground">{questionData.correctAnswer}</p>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </CardContent>
+            )}
+            {selectedAnswer && !isLoading && (
+              <CardFooter>
+                 <Button onClick={handleNextQuestion} className="w-full">
+                    {sessionState.currentQuestion < sessionState.totalQuestions ? 'Next Question' : 'Finish Session'}
+                  </Button>
+              </CardFooter>
+            )}
+          </Card>
+        </div>
+      </main>
+    );
+  }
+
+  if (!sessionState.active && sessionState.totalQuestions > 0) {
+    // Session finished screen
+    return (
+       <main className="flex min-h-screen w-full flex-col items-center justify-center bg-background p-4 sm:p-6 md:p-8">
+        <div className="w-full max-w-md space-y-6 text-center">
+            <Trophy className="mx-auto h-24 w-24 text-yellow-400" />
+            <h1 className="text-4xl font-bold text-primary">Session Complete!</h1>
+            <p className="text-xl text-muted-foreground">
+              You scored <span className="font-bold text-primary">{sessionState.score}</span> out of <span className="font-bold text-primary">{sessionState.totalQuestions}</span>.
+            </p>
+            <div className="w-full pt-4">
+               <Progress value={(sessionState.score / sessionState.totalQuestions) * 100} className="h-4" />
+            </div>
+            <Button onClick={resetSession} size="lg">
+              <RotateCcw className="mr-2 h-5 w-5" />
+              Start a New Session
+            </Button>
+        </div>
+      </main>
+    )
+  }
+
 
   return (
     <main className="flex min-h-screen w-full flex-col items-center bg-background p-4 sm:p-6 md:p-8">
@@ -116,12 +289,12 @@ export default function Home() {
           <CardHeader>
             <CardTitle>Create Your Challenge</CardTitle>
             <CardDescription>
-              Choose a topic and difficulty to start practicing.
+              Choose a topic and the number of questions to start.
             </CardDescription>
           </CardHeader>
           <CardContent>
             <Form {...form}>
-              <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+              <form onSubmit={form.handleSubmit(startSession)} className="space-y-6">
                 <FormField
                   control={form.control}
                   name="topic"
@@ -137,35 +310,12 @@ export default function Home() {
                 />
                 <FormField
                   control={form.control}
-                  name="difficulty"
+                  name="numberOfQuestions"
                   render={({ field }) => (
-                    <FormItem className="space-y-3">
-                      <FormLabel>Difficulty Level</FormLabel>
-                      <FormControl>
-                        <RadioGroup
-                          onValueChange={field.onChange}
-                          defaultValue={field.value}
-                          className="flex flex-col space-y-2 sm:flex-row sm:space-y-0 sm:space-x-6"
-                        >
-                          <FormItem className="flex items-center space-x-2 space-y-0">
-                            <FormControl>
-                              <RadioGroupItem value="beginner" id="r1" />
-                            </FormControl>
-                            <FormLabel htmlFor="r1" className="font-normal">Beginner</FormLabel>
-                          </FormItem>
-                          <FormItem className="flex items-center space-x-2 space-y-0">
-                            <FormControl>
-                              <RadioGroupItem value="intermediate" id="r2" />
-                            </FormControl>
-                            <FormLabel htmlFor="r2" className="font-normal">Intermediate</FormLabel>
-                          </FormItem>
-                          <FormItem className="flex items-center space-x-2 space-y-0">
-                            <FormControl>
-                              <RadioGroupItem value="advanced" id="r3" />
-                            </FormControl>
-                            <FormLabel htmlFor="r3" className="font-normal">Advanced</FormLabel>
-                          </FormItem>
-                        </RadioGroup>
+                    <FormItem>
+                      <FormLabel>Number of Questions</FormLabel>
+                       <FormControl>
+                        <Input type="number" {...field} />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -177,86 +327,12 @@ export default function Home() {
                   ) : (
                     <Sparkles className="mr-2 h-4 w-4" />
                   )}
-                  Generate New Question
+                  Start Practice Session
                 </Button>
               </form>
             </Form>
           </CardContent>
         </Card>
-
-        {isLoading && (
-          <Card>
-            <CardHeader>
-              <Skeleton className="h-6 w-3/5" />
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <Skeleton className="h-10 w-full" />
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <Skeleton className="h-12 w-full" />
-                <Skeleton className="h-12 w-full" />
-                <Skeleton className="h-12 w-full" />
-                <Skeleton className="h-12 w-full" />
-              </div>
-            </CardContent>
-          </Card>
-        )}
-        
-        {questionData && !isLoading && (
-          <Card className="animate-in fade-in-50 duration-500">
-            <CardHeader>
-              <CardTitle>Your Question</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <p className="mb-6 text-center font-headline text-3xl font-bold">
-                {questionData.question}
-              </p>
-              
-              <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
-                {shuffledAnswers.map((answer, index) => {
-                  const isCorrect = answer === questionData.correctAnswer;
-                  const isSelected = answer === selectedAnswer;
-                  return (
-                    <Button
-                      key={index}
-                      variant={getButtonVariant(answer)}
-                      onClick={() => handleAnswerClick(answer)}
-                      disabled={!!selectedAnswer}
-                      className="h-auto min-h-12 whitespace-normal justify-start text-left"
-                    >
-                      {selectedAnswer && (
-                        isCorrect ? <CheckCircle className="mr-2 text-green-500" /> :
-                        isSelected ? <XCircle className="mr-2 text-red-500" /> : <div className="w-6 mr-2"></div>
-                      )}
-                      {answer}
-                    </Button>
-                  );
-                })}
-              </div>
-              
-              <Separator className="my-6" />
-
-              {showDetails && (
-                <div className="space-y-4 animate-in fade-in-50 duration-500">
-                  <div>
-                    <h3 className="font-semibold text-primary">Pinyin</h3>
-                    <p className="text-muted-foreground">{questionData.pinyin}</p>
-
-                  </div>
-                  <div>
-                    <h3 className="font-semibold text-primary">Translation</h3>
-                    <p className="text-muted-foreground">{questionData.translation}</p>
-                  </div>
-                  {selectedAnswer !== questionData.correctAnswer && (
-                    <div>
-                      <h3 className="font-semibold text-primary">Correct Answer</h3>
-                      <p className="text-muted-foreground">{questionData.correctAnswer}</p>
-                    </div>
-                  )}
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        )}
       </div>
     </main>
   );
