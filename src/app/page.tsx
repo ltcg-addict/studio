@@ -87,7 +87,7 @@ export default function Home() {
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
     defaultValues: {
-      topic: "greetings",
+      topic: "",
       numberOfQuestions: 10,
     },
   });
@@ -389,7 +389,7 @@ export default function Home() {
                     <FormItem>
                       <FormLabel>Topic</FormLabel>
                       <FormControl>
-                        <Input placeholder="e.g., food, travel, hobbies" {...field} />
+                        <Input placeholder="Pick a topic or try greetings, food, travel, hobbies, etc." {...field} />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
