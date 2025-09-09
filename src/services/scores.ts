@@ -22,10 +22,12 @@ function isFirestorePermissionError(error: any): boolean {
 
 export async function addScore(score: Omit<Score, 'id' | 'createdAt'>): Promise<Score> {
     try {
+        console.log("scores.ts line 25")
         const docRef = await adminDb.collection(SCORES_COLLECTION).add({
             ...score,
             createdAt: FieldValue.serverTimestamp(),
         });
+        console.log('Score added to Firestore with ID: ', docRef.id);
 
         return {
             id: docRef.id,

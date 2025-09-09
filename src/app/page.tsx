@@ -45,8 +45,8 @@ const formSchema = z.object({
   }),
   numberOfQuestions: z.coerce.number().min(1, {
     message: "You must practice at least 1 question.",
-  }).max(20, {
-    message: "You can practice a maximum of 20 questions at a time.",
+  }).max(100, {
+    message: "You can practice a maximum of 100 questions at a time.",
   }),
 });
 
@@ -88,7 +88,7 @@ export default function Home() {
     resolver: zodResolver(formSchema),
     defaultValues: {
       topic: "greetings",
-      numberOfQuestions: 5,
+      numberOfQuestions: 10,
     },
   });
 
@@ -183,12 +183,12 @@ export default function Home() {
         description: "Your score has been added to the leaderboard.",
       });
       router.push('/leaderboard');
-    } catch (error) {
+    } catch (error: any) {
       console.error("Failed to save score:", error);
       toast({
         variant: "destructive",
-        title: "Error",
-        description: "Could not save your score. Please try again.",
+        title: "Error Saving Score",
+        description: error.message || "Could not save your score. Please try again.",
       });
     } finally {
       setIsSavingScore(false);
